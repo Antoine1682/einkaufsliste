@@ -697,7 +697,33 @@ body.is-dragging .handle { cursor: grabbing; }
 }
 .recipe-search button { background: var(--green); color: white; padding: 0 14px; }
 
+.recipe-swipe {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  touch-action: pan-y;
+  flex-shrink: 0;
+}
+
+.recipe-swipe-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 16px;
+  background: var(--red);
+  color: white;
+  font-weight: 800;
+  border-radius: 14px;
+}
+
+.recipe-swipe.reveal-right .recipe-swipe-bg { justify-content: flex-start; }
+
 .recipe-hit {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   display: flex;
   gap: 10px;
   align-items: center;
@@ -707,6 +733,7 @@ body.is-dragging .handle { cursor: grabbing; }
   border-radius: 14px;
   padding: 8px;
   cursor: pointer;
+  touch-action: pan-y;
 }
 .recipe-hit img { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; flex: none; }
 .recipe-hit span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

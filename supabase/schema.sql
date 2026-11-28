@@ -525,6 +525,21 @@ begin
 end;
 $$;
 
+create or replace function public.delete_saved_recipe(p_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.saved_recipes where id = p_id;
+  if not found then
+    raise exception 'Rezept nicht gefunden';
+  end if;
+  return public.get_state();
+end;
+$$;
+
 grant execute on function
   public.clean_label(text),
   public.purge_trash(),
@@ -540,7 +555,8 @@ grant execute on function
   public.empty_trash(),
   public.checkout(),
   public.delete_trip(uuid),
-  public.add_ingredients(text[])
+  public.add_ingredients(text[]),
+  public.delete_saved_recipe(uuid)
 to anon, authenticated;
 
 do $$

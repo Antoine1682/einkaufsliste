@@ -1327,6 +1327,7 @@ initRecipes({
   showView,
   rpc,
   toast,
+  confirm: confirmAction,
   onState(state) {
     noteRemote(state);
     settle();

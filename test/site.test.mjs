@@ -28,6 +28,9 @@ test('the schema is idempotent and shared', async () => {
     'einkauf_purge_trash',
     'on conflict (id) do nothing',
     'drop policy if exists',
+    'public.saved_recipes',
+    'public.add_ingredients',
+    'public.delete_saved_recipe',
   ]) {
     assert.equal(sql.includes(piece), true, piece);
   }
@@ -39,4 +42,11 @@ test('pages workflow publishes the public folder', async () => {
   assert.match(yml, /actions\/upload-pages-artifact/);
   assert.match(yml, /actions\/deploy-pages/);
   assert.match(yml, /path: public/);
+});
+
+test('saved recipes can be deleted through a migration', async () => {
+  const sql = await readFile(new URL('../supabase/migrations/20261128160500_delete_saved_recipe.sql', import.meta.url), 'utf8');
+  assert.match(sql, /function public.delete_saved_recipe/);
+  assert.match(sql, /security definer/i);
+  assert.match(sql, /grant execute on function public.delete_saved_recipe/);
 });

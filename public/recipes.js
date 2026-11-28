@@ -19,6 +19,16 @@ export function ingredientLabel(ingredient, factor = 1) {
   return [amountText, unit, name].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 }
 
+export function swipeAxis(dx, dy) {
+  if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return null;
+  return Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+}
+
+export function swipeCommit(dx, width) {
+  const threshold = Math.max(72, Math.min(130, width * 0.34));
+  return Math.abs(dx) >= threshold;
+}
+
 export function scaledLabels(recipe, servings) {
   const base = Number(recipe.servings) > 0 ? Number(recipe.servings) : 1;
   const next = Number(servings) > 0 ? Number(servings) : base;
@@ -196,14 +206,106 @@ export function initRecipes(hooks) {
   async function removeSaved(id) {
     const db = client();
     if (!db) return;
-    const { error } = await db.from('saved_recipes').delete().eq('id', id);
-    if (error) {
+    try {
+      const state = await hooks.rpc('delete_saved_recipe', { p_id: id });
+      hooks.onState(state);
+      recipe = null;
+      hooks.toast('Rezept entfernt.');
+    } catch (error) {
       hooks.toast(error.message || 'Konnte das Rezept nicht entfernen.');
+    }
+  }
+
+  function snapRecipe(shell) {
+    const face = shell.querySelector('.recipe-hit');
+    if (!face) return;
+    face.style.transition = 'transform .18s ease';
+    face.style.transform = '';
+    shell.classList.remove('reveal-left', 'reveal-right');
+  }
+
+  let recipeSwipe = null;
+
+  root.addEventListener('pointerdown', (event) => {
+    if (mode !== 'saved' || recipe || !event.isPrimary || event.button !== 0) return;
+    const shell = event.target.closest('.recipe-swipe');
+    if (!shell || !root.contains(shell)) return;
+    recipeSwipe = {
+      pointerId: event.pointerId,
+      shell,
+      id: shell.dataset.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      dx: 0,
+      dy: 0,
+      locked: null,
+    };
+  });
+
+  document.addEventListener('pointermove', (event) => {
+    if (!recipeSwipe || event.pointerId !== recipeSwipe.pointerId) return;
+    const dx = event.clientX - recipeSwipe.startX;
+    const dy = event.clientY - recipeSwipe.startY;
+    if (!recipeSwipe.locked) {
+      const axis = swipeAxis(dx, dy);
+      if (!axis) return;
+      recipeSwipe.locked = axis;
+      if (axis === 'y') return;
+      recipeSwipe.shell.setPointerCapture?.(event.pointerId);
+    }
+    if (recipeSwipe.locked !== 'x') return;
+    const max = recipeSwipe.shell.offsetWidth;
+    const limited = Math.max(-max, Math.min(max, dx));
+    recipeSwipe.dx = limited;
+    recipeSwipe.dy = dy;
+    const face = recipeSwipe.shell.querySelector('.recipe-hit');
+    face.style.transition = 'none';
+    face.style.transform = `translateX(${limited}px)`;
+    recipeSwipe.shell.classList.toggle('reveal-right', limited > 12);
+    recipeSwipe.shell.classList.toggle('reveal-left', limited < -12);
+  }, { passive: true });
+
+  document.addEventListener('pointerup', async (event) => {
+    if (!recipeSwipe || event.pointerId !== recipeSwipe.pointerId) return;
+    const current = recipeSwipe;
+    recipeSwipe = null;
+    if (current.locked === 'y') return;
+    const face = current.shell.querySelector('.recipe-hit');
+    if (current.locked === 'x' && swipeCommit(current.dx, current.shell.offsetWidth)) {
+      current.shell.dataset.suppress = '1';
+      if (face) {
+        face.style.transition = 'transform .15s ease';
+        face.style.transform = `translateX(${current.dx > 0 ? current.shell.offsetWidth : -current.shell.offsetWidth}px)`;
+      }
+      const ok = await hooks.confirm('Möchtest du es wirklich löschen?', 'Löschen');
+      if (!current.shell.isConnected) return;
+      if (!ok) {
+        snapRecipe(current.shell);
+        setTimeout(() => { delete current.shell.dataset.suppress; }, 400);
+        return;
+      }
+      try {
+        const state = await hooks.rpc('delete_saved_recipe', { p_id: current.id });
+        hooks.onState(state);
+        hooks.toast('Rezept entfernt.');
+      } catch (error) {
+        snapRecipe(current.shell);
+        delete current.shell.dataset.suppress;
+        hooks.toast(error.message || 'Konnte das Rezept nicht entfernen.');
+      }
       return;
     }
-    recipe = null;
-    hooks.toast('Rezept entfernt.');
-  }
+    if (current.locked === 'x') {
+      current.shell.dataset.suppress = '1';
+      snapRecipe(current.shell);
+      setTimeout(() => { delete current.shell.dataset.suppress; }, 400);
+    }
+  });
+  document.addEventListener('pointercancel', () => {
+    if (!recipeSwipe) return;
+    snapRecipe(recipeSwipe.shell);
+    recipeSwipe = null;
+  });
 
   function resultCard(item, onOpen) {
     const card = document.createElement('button');
@@ -394,12 +496,26 @@ export function initRecipes(hooks) {
       return;
     }
     saved.forEach((item) => {
-      root.appendChild(resultCard({
+      const shell = document.createElement('div');
+      shell.className = 'recipe-swipe';
+      shell.dataset.id = item.id;
+      const behind = document.createElement('div');
+      behind.className = 'recipe-swipe-bg';
+      behind.textContent = 'Löschen';
+      const face = resultCard({
         title: item.title,
         imageUrl: item.imageUrl,
         rating: item.rating,
         prepMinutes: item.prepMinutes,
-      }, () => openSaved(item)));
+      }, () => openSaved(item));
+      face.addEventListener('click', (event) => {
+        if (shell.dataset.suppress === '1') {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }, true);
+      shell.append(behind, face);
+      root.appendChild(shell);
     });
   }
 
