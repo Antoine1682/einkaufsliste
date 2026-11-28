@@ -53,3 +53,12 @@ node --test
 - Im Papierkorb: einzeln wiederherstellen oder löschen. **Alle wiederherstellen** und **Papierkorb leeren** fragen vorher nach.
 - **Einkauf beenden** leert Liste und Warenkorb und schreibt den Warenkorb in den Verlauf (runder Pfeil).
 - **Live** bedeutet, dass die gemeinsame Liste gerade erreichbar ist.
+- Der Kochmützen-Knopf sucht Rezepte auf Chefkoch. **Zutaten hinzufügen** legt sie auf die Liste und merkt das Rezept unter **Meine Rezepte**.
+
+Die Rezeptsuche läuft über die Edge Function `chefkoch`:
+
+```bash
+supabase functions deploy chefkoch --no-verify-jwt
+```
+
+Zusätzlich zum ersten Schema die Datei `supabase/migrations/20261128150000_recipes.sql` im SQL-Editor ausführen, wenn das Projekt schon besteht. `schema.sql` enthält dieselbe Änderung für neue Projekte.

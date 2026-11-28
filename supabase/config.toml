@@ -1,0 +1,2 @@
+[functions.chefkoch]
+verify_jwt = false

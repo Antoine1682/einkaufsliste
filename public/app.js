@@ -1,7 +1,10 @@
+import { initRecipes } from './recipes.js';
+
 const appEl = document.querySelector('.app');
 const titleEl = document.getElementById('title');
 const listEl = document.getElementById('list');
 const historyEl = document.getElementById('history');
+const recipesEl = document.getElementById('recipes');
 const trashEl = document.getElementById('trash');
 const emptyEl = document.getElementById('empty');
 const emptyTitle = document.getElementById('empty-title');
@@ -24,6 +27,7 @@ const tabList = document.getElementById('tab-list');
 const tabCart = document.getElementById('tab-cart');
 const tabHistory = document.getElementById('tab-history');
 const tabTrash = document.getElementById('tab-trash');
+const tabRecipes = document.getElementById('tab-recipes');
 const trashCountEl = document.getElementById('trash-count');
 const toastEl = document.getElementById('toast');
 
@@ -38,6 +42,8 @@ function clampQty(value) {
 let items = [];
 let history = [];
 let trash = [];
+let savedRecipes = [];
+let paintRecipes = () => {};
 let view = 'list';
 let addingId = null;
 let landing = false;
@@ -128,6 +134,7 @@ function tripUnits(trip) {
 function summaryText() {
   if (!loaded) return 'Wird geladen…';
   if (failed) return 'Keine Verbindung';
+  if (view === 'recipes') return 'Chefkoch durchsuchen';
   if (view === 'trash') {
     if (trash.length === 0) return 'Leer · Artikel bleiben 24 Stunden';
     const count = trash.length === 1 ? '1 Artikel' : `${trash.length} Artikel`;
@@ -279,6 +286,8 @@ function applyRemote(state) {
       deletedAt: Number(item.deletedAt) || Date.now(),
     }))
     .filter((item) => item.deletedAt > trashHorizon);
+  savedRecipes = Array.isArray(state.savedRecipes) ? state.savedRecipes : [];
+  window.dispatchEvent(new CustomEvent('einkauf-state'));
   if (draftId) {
     const item = items.find((entry) => entry.id === draftId);
     if (item && draftVal !== null) {
@@ -317,14 +326,16 @@ function render() {
       ? 'Kaufverlauf'
       : view === 'trash'
         ? 'Papierkorb'
-        : 'Einkaufsliste';
+        : view === 'recipes'
+          ? 'Rezepte'
+          : 'Einkaufsliste';
   summaryEl.textContent = summaryText();
   const cartCount = units('cart');
   cartCountEl.textContent = String(cartCount);
   cartCountEl.classList.toggle('is-hidden', cartCount === 0);
   trashCountEl.textContent = String(trash.length);
   trashCountEl.classList.toggle('is-hidden', trash.length === 0);
-  for (const [button, name] of [[tabList, 'list'], [tabCart, 'cart'], [tabHistory, 'history'], [tabTrash, 'trash']]) {
+  for (const [button, name] of [[tabList, 'list'], [tabCart, 'cart'], [tabHistory, 'history'], [tabTrash, 'trash'], [tabRecipes, 'recipes']]) {
     const on = view === name;
     button.classList.toggle('is-on', on);
     button.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -336,8 +347,18 @@ function render() {
 
   const showHistory = view === 'history';
   const showTrash = view === 'trash';
+  const showRecipes = view === 'recipes';
+  recipesEl.classList.toggle('is-hidden', !showRecipes);
   historyEl.classList.toggle('is-hidden', !showHistory || history.length === 0);
   trashEl.classList.toggle('is-hidden', !showTrash || trash.length === 0);
+  if (showRecipes) {
+    listEl.classList.add('is-hidden');
+    historyEl.classList.add('is-hidden');
+    trashEl.classList.add('is-hidden');
+    emptyEl.classList.add('is-hidden');
+    paintRecipes();
+    return;
+  }
   if (showHistory || showTrash) {
     listEl.classList.add('is-hidden');
     if (showHistory) trashEl.classList.add('is-hidden');
@@ -1273,6 +1294,7 @@ function connect() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, () => { refresh(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_items' }, () => { refresh(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_meta' }, () => { refresh(); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'saved_recipes' }, () => { refresh(); })
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') setStatus('live');
       else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setStatus('retry');
@@ -1296,6 +1318,23 @@ async function refresh() {
     setStatus('offline');
   }
 }
+
+initRecipes({
+  getClient: () => supabaseClient,
+  getConfig: readConfig,
+  getView: () => view,
+  getSaved: () => savedRecipes,
+  showView,
+  rpc,
+  toast,
+  onState(state) {
+    noteRemote(state);
+    settle();
+  },
+  onShow(paint) {
+    paintRecipes = paint;
+  },
+});
 
 const config = readConfig();
 if (!config || !window.supabase?.createClient) {

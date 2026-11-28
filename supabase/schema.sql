@@ -23,6 +23,20 @@ create table if not exists public.trip_items (
   quantity integer not null default 1 check (quantity between 1 and 99)
 );
 
+create table if not exists public.saved_recipes (
+  id uuid primary key default gen_random_uuid(),
+  chefkoch_id text not null unique,
+  title text not null,
+  image_url text,
+  source_url text,
+  servings integer,
+  rating numeric,
+  prep_minutes integer,
+  ingredients jsonb not null default '[]'::jsonb,
+  steps jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.app_meta (
   id integer primary key default 1 check (id = 1),
   version bigint not null default 0
@@ -38,6 +52,7 @@ create index if not exists trip_items_trip on public.trip_items (trip_id, positi
 alter table public.items enable row level security;
 alter table public.trips enable row level security;
 alter table public.trip_items enable row level security;
+alter table public.saved_recipes enable row level security;
 alter table public.app_meta enable row level security;
 
 drop policy if exists "shared items" on public.items;
@@ -52,12 +67,16 @@ drop policy if exists "shared trip items" on public.trip_items;
 create policy "shared trip items" on public.trip_items
   for all to anon, authenticated using (true) with check (true);
 
+drop policy if exists "shared recipes" on public.saved_recipes;
+create policy "shared recipes" on public.saved_recipes
+  for all to anon, authenticated using (true) with check (true);
+
 drop policy if exists "shared meta" on public.app_meta;
 create policy "shared meta" on public.app_meta
   for select to anon, authenticated using (true);
 
 grant usage on schema public to anon, authenticated;
-grant select, insert, update, delete on public.items, public.trips, public.trip_items to anon, authenticated;
+grant select, insert, update, delete on public.items, public.trips, public.trip_items, public.saved_recipes to anon, authenticated;
 grant select on public.app_meta to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
 
@@ -86,6 +105,11 @@ for each statement execute function public.bump_version();
 drop trigger if exists trip_items_bump on public.trip_items;
 create trigger trip_items_bump
 after insert or update or delete on public.trip_items
+for each statement execute function public.bump_version();
+
+drop trigger if exists saved_recipes_bump on public.saved_recipes;
+create trigger saved_recipes_bump
+after insert or update or delete on public.saved_recipes
 for each statement execute function public.bump_version();
 
 create or replace function public.clean_label(p_label text)
@@ -164,6 +188,21 @@ begin
         order by finished_at desc
         limit 40
       ) trip
+    ), '[]'::jsonb),
+    'savedRecipes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id,
+        'chefkochId', chefkoch_id,
+        'title', title,
+        'imageUrl', image_url,
+        'sourceUrl', source_url,
+        'servings', servings,
+        'rating', rating,
+        'prepMinutes', prep_minutes,
+        'ingredients', ingredients,
+        'steps', steps
+      ) order by created_at desc)
+      from public.saved_recipes
     ), '[]'::jsonb)
   ) into result;
   return result;
@@ -444,6 +483,48 @@ begin
 end;
 $$;
 
+create or replace function public.add_ingredients(p_labels text[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  raw text;
+  v_label text;
+  v_added integer := 0;
+  v_skipped integer := 0;
+  v_position integer;
+begin
+  if p_labels is null then
+    return public.get_state() || jsonb_build_object('added', 0, 'skipped', 0);
+  end if;
+  foreach raw in array p_labels loop
+    v_label := public.clean_label(raw);
+    if v_label = '' then
+      continue;
+    end if;
+    if exists (
+      select 1 from public.items
+      where deleted_at is null
+        and place = 'list'
+        and lower(label) = lower(v_label)
+    ) then
+      v_skipped := v_skipped + 1;
+      continue;
+    end if;
+    if (select count(*) from public.items where deleted_at is null) >= 400 then
+      raise exception 'Die Liste ist voll';
+    end if;
+    select count(*) into v_position from public.items where place = 'list' and deleted_at is null;
+    insert into public.items (label, quantity, position, place)
+    values (v_label, 1, v_position, 'list');
+    v_added := v_added + 1;
+  end loop;
+  return public.get_state() || jsonb_build_object('added', v_added, 'skipped', v_skipped);
+end;
+$$;
+
 grant execute on function
   public.clean_label(text),
   public.purge_trash(),
@@ -458,14 +539,15 @@ grant execute on function
   public.destroy_item(uuid),
   public.empty_trash(),
   public.checkout(),
-  public.delete_trip(uuid)
+  public.delete_trip(uuid),
+  public.add_ingredients(text[])
 to anon, authenticated;
 
 do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['items', 'trips', 'trip_items', 'app_meta']
+  foreach tbl in array array['items', 'trips', 'trip_items', 'app_meta', 'saved_recipes']
   loop
     if not exists (
       select 1 from pg_publication_tables
