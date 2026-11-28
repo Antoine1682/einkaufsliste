@@ -31,6 +31,11 @@ test('the schema is idempotent and shared', async () => {
     'public.saved_recipes',
     'public.add_ingredients',
     'public.delete_saved_recipe',
+    'public.staples',
+    'staple_id',
+    'public.add_staple',
+    'public.bump_staple',
+    'public.move_staple',
   ]) {
     assert.equal(sql.includes(piece), true, piece);
   }

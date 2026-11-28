@@ -56,6 +56,8 @@ header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: 8px;
   gap: 12px;
   padding: 10px 12px 0;
 }
@@ -65,6 +67,8 @@ header {
   align-items: center;
   gap: 8px;
   flex: none;
+  margin-left: auto;
+  max-width: 100%;
 }
 
 .icon-tools {
@@ -566,6 +570,7 @@ body.is-dragging .handle { cursor: grabbing; }
 .actions-cart #empty-trash,
 .actions-history,
 .actions-recipes,
+.actions-staples,
 .actions-trash #add,
 .actions-trash #remove,
 .actions-trash #finish { display: none; }
@@ -603,6 +608,133 @@ body.is-dragging .handle { cursor: grabbing; }
   font-weight: 800;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.staples-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0 8px;
+  background: var(--bg);
+}
+
+.staples-bar p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.staples-empty {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.staple-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.staple-add input,
+.staple-rename {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  padding: 10px 12px;
+  font-size: 16px;
+}
+
+.staple-add button,
+.staple-delete,
+.staple-move {
+  border: 0;
+  border-radius: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.staple-add button {
+  background: var(--green);
+  color: white;
+  padding: 0 12px;
+}
+
+.staple {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.staple-hit {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.staple-counter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.staple-counter button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #f3eadc;
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.staple-counter button:disabled { opacity: 0.4; }
+
+.staple-counter span {
+  min-width: 1.4em;
+  text-align: center;
+  font-weight: 800;
+}
+
+.staple-move {
+  width: 32px;
+  height: 32px;
+  background: #f3eadc;
+  color: var(--ink);
+  flex: none;
+}
+
+.staple-move:disabled { opacity: 0.35; }
+
+.staple-delete {
+  background: #fde8e6;
+  color: var(--red);
+  min-height: 36px;
+  padding: 0 10px;
+  flex: none;
 }
 
 .trash-restore { background: #e5f6ea; color: #0b6530; }

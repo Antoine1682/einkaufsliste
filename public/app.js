@@ -1,4 +1,5 @@
 import { initRecipes } from './recipes.js';
+import { initStaples } from './staples.js';
 
 const appEl = document.querySelector('.app');
 const titleEl = document.getElementById('title');
@@ -28,6 +29,8 @@ const tabCart = document.getElementById('tab-cart');
 const tabHistory = document.getElementById('tab-history');
 const tabTrash = document.getElementById('tab-trash');
 const tabRecipes = document.getElementById('tab-recipes');
+const tabStaples = document.getElementById('tab-staples');
+const staplesEl = document.getElementById('staples');
 const trashCountEl = document.getElementById('trash-count');
 const toastEl = document.getElementById('toast');
 
@@ -43,7 +46,9 @@ let items = [];
 let history = [];
 let trash = [];
 let savedRecipes = [];
+let staples = [];
 let paintRecipes = () => {};
+let paintStaples = () => {};
 let view = 'list';
 let addingId = null;
 let landing = false;
@@ -135,6 +140,11 @@ function summaryText() {
   if (!loaded) return 'Wird geladen…';
   if (failed) return 'Keine Verbindung';
   if (view === 'recipes') return 'Chefkoch durchsuchen';
+  if (view === 'staples') {
+    if (staples.length === 0) return 'Alltagsprodukte zum Antippen';
+    const count = staples.length === 1 ? '1 Produkt' : `${staples.length} Produkte`;
+    return `${count} · Tippen legt es auf die Liste`;
+  }
   if (view === 'trash') {
     if (trash.length === 0) return 'Leer · Artikel bleiben 24 Stunden';
     const count = trash.length === 1 ? '1 Artikel' : `${trash.length} Artikel`;
@@ -274,6 +284,7 @@ function applyRemote(state) {
     label: item.label,
     quantity: Number(item.quantity) > 0 ? Number(item.quantity) : 1,
     place: item.place === 'cart' ? 'cart' : 'list',
+    stapleId: item.stapleId || null,
   }));
   history = Array.isArray(state.history) ? state.history : [];
   const trashHorizon = Date.now() - 24 * 60 * 60 * 1000;
@@ -287,6 +298,11 @@ function applyRemote(state) {
     }))
     .filter((item) => item.deletedAt > trashHorizon);
   savedRecipes = Array.isArray(state.savedRecipes) ? state.savedRecipes : [];
+  staples = (Array.isArray(state.staples) ? state.staples : []).map((staple) => ({
+    id: staple.id,
+    name: staple.name || '',
+    position: Number(staple.position) || 0,
+  }));
   window.dispatchEvent(new CustomEvent('einkauf-state'));
   if (draftId) {
     const item = items.find((entry) => entry.id === draftId);
@@ -328,14 +344,16 @@ function render() {
         ? 'Papierkorb'
         : view === 'recipes'
           ? 'Rezepte'
-          : 'Einkaufsliste';
+          : view === 'staples'
+            ? 'Standardprodukte'
+            : 'Einkaufsliste';
   summaryEl.textContent = summaryText();
   const cartCount = units('cart');
   cartCountEl.textContent = String(cartCount);
   cartCountEl.classList.toggle('is-hidden', cartCount === 0);
   trashCountEl.textContent = String(trash.length);
   trashCountEl.classList.toggle('is-hidden', trash.length === 0);
-  for (const [button, name] of [[tabList, 'list'], [tabCart, 'cart'], [tabHistory, 'history'], [tabTrash, 'trash'], [tabRecipes, 'recipes']]) {
+  for (const [button, name] of [[tabList, 'list'], [tabCart, 'cart'], [tabHistory, 'history'], [tabTrash, 'trash'], [tabRecipes, 'recipes'], [tabStaples, 'staples']]) {
     const on = view === name;
     button.classList.toggle('is-on', on);
     button.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -348,15 +366,18 @@ function render() {
   const showHistory = view === 'history';
   const showTrash = view === 'trash';
   const showRecipes = view === 'recipes';
+  const showStaples = view === 'staples';
   recipesEl.classList.toggle('is-hidden', !showRecipes);
+  staplesEl.classList.toggle('is-hidden', !showStaples);
   historyEl.classList.toggle('is-hidden', !showHistory || history.length === 0);
   trashEl.classList.toggle('is-hidden', !showTrash || trash.length === 0);
-  if (showRecipes) {
+  if (showRecipes || showStaples) {
     listEl.classList.add('is-hidden');
     historyEl.classList.add('is-hidden');
     trashEl.classList.add('is-hidden');
     emptyEl.classList.add('is-hidden');
-    paintRecipes();
+    if (showRecipes) paintRecipes();
+    else paintStaples();
     return;
   }
   if (showHistory || showTrash) {
@@ -514,8 +535,11 @@ function renderTrash() {
   }
 }
 
+let leaveStaples = () => {};
+
 function showView(next) {
   if (next === view) return;
+  if (view === 'staples') leaveStaples();
   if (editingId) commitEdit(editingId);
   view = next;
   selectedId = null;
@@ -1295,6 +1319,7 @@ function connect() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_items' }, () => { refresh(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_meta' }, () => { refresh(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'saved_recipes' }, () => { refresh(); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'staples' }, () => { refresh(); })
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') setStatus('live');
       else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setStatus('retry');
@@ -1334,6 +1359,27 @@ initRecipes({
   },
   onShow(paint) {
     paintRecipes = paint;
+  },
+});
+
+initStaples({
+  getView: () => view,
+  getItems: () => items,
+  getStaples: () => staples,
+  showView,
+  rpc,
+  toast,
+  confirm: confirmAction,
+  canSave: () => Boolean(supabaseClient),
+  onState(state) {
+    noteRemote(state);
+    settle();
+  },
+  onShow(paint) {
+    paintStaples = paint;
+  },
+  onLeave(fn) {
+    leaveStaples = fn;
   },
 });
 

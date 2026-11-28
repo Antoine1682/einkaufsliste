@@ -61,4 +61,8 @@ Die Rezeptsuche läuft über die Edge Function `chefkoch`:
 supabase functions deploy chefkoch --no-verify-jwt
 ```
 
-Zusätzlich zum ersten Schema die Datei `supabase/migrations/20261128150000_recipes.sql` im SQL-Editor ausführen, wenn das Projekt schon besteht. `schema.sql` enthält dieselbe Änderung für neue Projekte.
+Zusätzlich zum ersten Schema die Datei `supabase/migrations/20261128150000_recipes.sql` im SQL-Editor ausführen, wenn das Projekt schon besteht. `schema.sql` enthält dieselbe Änderung für neue Projekte. Gespeicherte Rezepte lassen sich mit `supabase/migrations/20261128160500_delete_saved_recipe.sql` löschen. Standardprodukte kommen mit `supabase/migrations/20261128193000_staples.sql`.
+
+## Einkaufsliste Familie
+
+Eine zweite Seite mit einem gemeinsamen Familienkonto (Name und Passwort, keine E-Mail) liegt unter `familie/`. Sie nutzt dasselbe Supabase-Projekt, aber nur neue Tabellen mit dem Präfix `fam_`. Einrichtung, Auth-Einstellungen und die Seiten-Adresse stehen in `familie/README.md`. Die öffentliche Liste hier bleibt ohne Anmeldung.
