@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=overlays-content"
+    />
+    <meta name="theme-color" content="#f6f0e6" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Einkauf" />
+    <title>Einkaufsliste</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div>
+          <h1 id="title">Einkaufsliste</h1>
+          <p id="summary" class="summary" aria-live="polite">Wird geladen…</p>
+        </div>
+        <div class="header-tools">
+          <p id="status" class="status status-retry" title="Änderungen werden für alle geteilt">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="status-text">Verbinde…</span>
+          </p>
+          <div class="icon-tools">
+            <button id="tab-history" type="button" class="icon-button" aria-pressed="false" aria-label="Kaufverlauf" title="Kaufverlauf">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7.2 7.2A6.8 6.8 0 1 1 5.2 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M5 4.8V9h4.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button id="tab-trash" type="button" class="icon-button" aria-pressed="false" aria-label="Papierkorb" title="Papierkorb">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 7h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M7.2 7l.7 12.2a1.4 1.4 0 0 0 1.4 1.3h5.4a1.4 1.4 0 0 0 1.4-1.3L16.8 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+                <path d="M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              </svg>
+              <span id="trash-count" class="badge is-hidden">0</span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <nav class="switch" aria-label="Ansichten">
+        <button id="tab-list" type="button" class="is-on" aria-pressed="true">Liste</button>
+        <button id="tab-cart" type="button" aria-pressed="false">
+          Warenkorb
+          <span id="cart-count" class="badge is-hidden">0</span>
+        </button>
+      </nav>
+      <main class="stage">
+        <div id="empty" class="empty">
+          <p id="empty-title" class="empty-title">Liste wird geladen…</p>
+          <p id="empty-copy"></p>
+        </div>
+        <div id="list" class="list is-hidden" role="list"></div>
+        <div id="history" class="history is-hidden"></div>
+        <div id="trash" class="history is-hidden"></div>
+      </main>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <footer id="actions" class="actions actions-list">
+        <button id="add" type="button">Artikel hinzufügen</button>
+        <button id="remove" type="button">Artikel löschen</button>
+        <button id="finish" type="button">Einkauf beenden</button>
+        <button id="restore-all" type="button">Alle wiederherstellen</button>
+        <button id="empty-trash" type="button">Papierkorb leeren</button>
+      </footer>
+      <div id="confirm" class="confirm is-hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-text">
+        <div class="confirm-card">
+          <p id="confirm-text"></p>
+          <div class="confirm-actions">
+            <button id="confirm-cancel" type="button">Abbrechen</button>
+            <button id="confirm-ok" type="button">Ja</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
