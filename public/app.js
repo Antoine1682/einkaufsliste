@@ -45,6 +45,8 @@ let selectedId = null;
 let editingId = null;
 let loaded = false;
 let failed = false;
+let setupHint = '';
+let supabaseClient = null;
 let pending = 0;
 let latestRemote = null;
 let appliedVersion = -1;
@@ -196,29 +198,52 @@ function nudgeRowIntoView(row) {
   }
 }
 
+function readConfig() {
+  const config = window.EINKAUF_CONFIG || {};
+  const url = String(config.url || '').trim();
+  const anonKey = String(config.anonKey || '').trim();
+  if (!url || !anonKey || url.includes('YOUR_PROJECT') || anonKey.includes('YOUR_ANON_KEY')) return null;
+  return { url, anonKey };
+}
+
+async function rpc(name, args) {
+  const { data, error } = await supabaseClient.rpc(name, args || {});
+  if (error) {
+    const failure = new Error(error.message || 'Konnte nicht speichern');
+    failure.status = /nicht gefunden/i.test(failure.message) ? 404 : 400;
+    throw failure;
+  }
+  return data;
+}
+
 async function api(path, options = {}) {
-  const headers = { accept: 'application/json', ...options.headers };
-  if (options.body && !headers['content-type']) headers['content-type'] = 'application/json';
-  let response;
-  try {
-    response = await fetch(path, { ...options, headers });
-  } catch {
-    const error = new Error('Keine Verbindung');
-    error.status = 0;
-    throw error;
+  const method = (options.method || 'GET').toUpperCase();
+  const body = options.body ? JSON.parse(options.body) : {};
+  if (method === 'GET' && path === '/api/state') return rpc('get_state');
+  if (method === 'POST' && path === '/api/items') return rpc('add_item', { p_label: body.label ?? '' });
+  let match = path.match(/^\/api\/items\/([^/]+)$/);
+  if (match && method === 'PATCH') {
+    return rpc('update_item', {
+      p_id: decodeURIComponent(match[1]),
+      p_label: body.label ?? '',
+      p_quantity: body.quantity,
+    });
   }
-  let body = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-  if (!response.ok) {
-    const error = new Error(body?.error || 'Konnte nicht speichern');
-    error.status = response.status;
-    throw error;
-  }
-  return body;
+  if (match && method === 'DELETE') return rpc('soft_delete_item', { p_id: decodeURIComponent(match[1]) });
+  match = path.match(/^\/api\/items\/([^/]+)\/move$/);
+  if (match && method === 'POST') return rpc('move_item', { p_id: decodeURIComponent(match[1]), p_index: body.index });
+  match = path.match(/^\/api\/items\/([^/]+)\/place$/);
+  if (match && method === 'POST') return rpc('set_place', { p_id: decodeURIComponent(match[1]), p_place: body.place });
+  match = path.match(/^\/api\/trips\/([^/]+)$/);
+  if (match && method === 'DELETE') return rpc('delete_trip', { p_id: decodeURIComponent(match[1]) });
+  if (method === 'POST' && path === '/api/checkout') return rpc('checkout');
+  match = path.match(/^\/api\/trash\/([^/]+)\/restore$/);
+  if (match && method === 'POST') return rpc('restore_item', { p_id: decodeURIComponent(match[1]) });
+  match = path.match(/^\/api\/trash\/([^/]+)$/);
+  if (match && method === 'DELETE') return rpc('destroy_item', { p_id: decodeURIComponent(match[1]) });
+  if (method === 'POST' && path === '/api/trash/restore-all') return rpc('restore_all');
+  if (method === 'DELETE' && path === '/api/trash') return rpc('empty_trash');
+  throw new Error('Unbekannte Anfrage');
 }
 
 function noteRemote(state) {
@@ -244,15 +269,16 @@ function applyRemote(state) {
     place: item.place === 'cart' ? 'cart' : 'list',
   }));
   history = Array.isArray(state.history) ? state.history : [];
-  trash = Array.isArray(state.trash)
-    ? state.trash.map((item) => ({
+  const trashHorizon = Date.now() - 24 * 60 * 60 * 1000;
+  trash = (Array.isArray(state.trash) ? state.trash : [])
+    .map((item) => ({
       id: item.id,
       label: item.label,
       quantity: Number(item.quantity) > 0 ? Number(item.quantity) : 1,
       place: item.place === 'cart' ? 'cart' : 'list',
       deletedAt: Number(item.deletedAt) || Date.now(),
     }))
-    : [];
+    .filter((item) => item.deletedAt > trashHorizon);
   if (draftId) {
     const item = items.find((entry) => entry.id === draftId);
     if (item && draftVal !== null) {
@@ -352,6 +378,11 @@ function paintEmpty() {
   if (!loaded) {
     emptyTitle.textContent = 'Liste wird geladen…';
     emptyCopy.textContent = '';
+    return;
+  }
+  if (setupHint) {
+    emptyTitle.textContent = 'Noch nicht verbunden';
+    emptyCopy.textContent = setupHint;
     return;
   }
   if (failed && items.length === 0 && history.length === 0) {
@@ -1236,22 +1267,16 @@ listEl.addEventListener('click', (event) => {
 });
 
 function connect() {
-  const source = new EventSource('/api/events');
-  source.onopen = () => setStatus('live');
-  source.onmessage = (event) => {
-    try {
-      const state = JSON.parse(event.data);
-      noteRemote(state);
-      failed = false;
-      loaded = true;
-      settle();
-      setStatus('live');
-    } catch {
-      // Ignore a malformed event.
-    }
-  };
-  source.onerror = () => setStatus('retry');
-  return source;
+  supabaseClient
+    .channel('einkauf-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, () => { refresh(); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, () => { refresh(); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_items' }, () => { refresh(); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_meta' }, () => { refresh(); })
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') setStatus('live');
+      else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setStatus('retry');
+    });
 }
 
 async function refresh() {
@@ -1272,11 +1297,23 @@ async function refresh() {
   }
 }
 
-connect();
-refresh();
+const config = readConfig();
+if (!config || !window.supabase?.createClient) {
+  loaded = true;
+  failed = true;
+  setupHint = 'Supabase ist noch nicht eingerichtet. In config.js die Projekt-Adresse und den anon key eintragen.';
+  render();
+} else {
+  supabaseClient = window.supabase.createClient(config.url, config.anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  connect();
+  refresh();
+  supabaseClient.rpc('purge_trash').then(() => {}, () => {});
+}
 setInterval(() => {
-  if (!document.hidden && pending === 0 && !drag) refresh();
-}, 2000);
+  if (supabaseClient && !document.hidden && pending === 0 && !drag) refresh();
+}, 8000);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) refresh();
+  if (!document.hidden && supabaseClient) refresh();
 });
