@@ -235,6 +235,12 @@ export function initRecipes(hooks) {
     if (hooks.getView() !== 'recipes') return;
     saved = hooks.getSaved() || [];
     root.replaceChildren();
+    const home = document.createElement('button');
+    home.type = 'button';
+    home.className = 'recipe-home';
+    home.textContent = '← Zurück';
+    home.addEventListener('click', () => hooks.showView('list'));
+    root.appendChild(home);
     const bar = document.createElement('div');
     bar.className = 'recipe-switch';
     for (const [id, label] of [['search', 'Suche'], ['saved', 'Meine Rezepte']]) {
@@ -256,7 +262,7 @@ export function initRecipes(hooks) {
       const back = document.createElement('button');
       back.type = 'button';
       back.className = 'recipe-back';
-      back.textContent = 'Zurück';
+      back.textContent = mode === 'saved' ? '← Meine Rezepte' : '← Zur Suche';
       back.addEventListener('click', () => {
         recipe = null;
         render();

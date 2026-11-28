@@ -127,6 +127,8 @@ h1 {
   line-height: 1.3;
 }
 
+.app[data-view="recipes"] .switch { display: none; }
+
 .switch {
   display: grid;
   grid-template-columns: 1fr 1.35fr;
@@ -665,6 +667,7 @@ body.is-dragging .handle { cursor: grabbing; }
   gap: 6px;
 }
 
+.recipe-home,
 .recipe-switch button,
 .recipe-search button,
 .recipe-back,
@@ -720,6 +723,14 @@ body.is-dragging .handle { cursor: grabbing; }
 .recipe-servings { display: flex; align-items: center; gap: 8px; }
 .recipe-servings button { width: 36px; background: #f3eadc; color: var(--ink); }
 .recipe-add { background: var(--green); color: white; }
+.recipe-home {
+  align-self: flex-start;
+  background: transparent;
+  color: var(--ink);
+  min-height: 36px;
+  padding: 0 4px;
+  font-size: 16px;
+}
 .recipe-remove, .recipe-back { background: #f3eadc; color: var(--ink); }
 .recipe-detail a { color: var(--green); font-weight: 700; }
 
