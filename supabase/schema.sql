@@ -499,7 +499,8 @@ begin
   select v_trip, row_number() over (order by position, id) - 1, label, quantity
   from public.items
   where place = 'cart' and deleted_at is null;
-  delete from public.items where deleted_at is null;
+  delete from public.items
+  where place = 'cart' and deleted_at is null;
   delete from public.trips
   where id in (
     select id from public.trips
